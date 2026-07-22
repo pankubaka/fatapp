@@ -96,7 +96,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
   );
 
   async function refresh() {
-    const res = await fetch("/api/entries");
+    const res = await fetch("/api/entries", { cache: "no-store" });
     if (res.ok) setEntries(await res.json());
   }
 
@@ -120,8 +120,16 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
 
   async function remove(id: number) {
     if (!confirm("Usunąć ten pomiar?")) return;
-    const res = await fetch(`/api/entries/${id}`, { method: "DELETE" });
-    if (res.ok) await refresh();
+    setError(null);
+    const res = await fetch(`/api/entries/${id}`, {
+      method: "DELETE",
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setError(body.error ?? "Nie udało się usunąć pomiaru");
+    }
+    await refresh();
   }
 
   return (
