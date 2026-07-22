@@ -5,10 +5,18 @@ let _sql: ReturnType<typeof neon> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function sql(strings: TemplateStringsArray, ...values: unknown[]): Promise<Record<string, any>[]> {
   if (!_sql) {
-    if (!process.env.DATABASE_URL) {
-      throw new Error("Brak zmiennej DATABASE_URL — podłącz bazę Neon (patrz README).");
+    const url =
+      process.env.DATABASE_URL ||
+      process.env.POSTGRES_URL ||
+      process.env.DATABASE_URL_UNPOOLED ||
+      process.env.POSTGRES_URL_NON_POOLING ||
+      process.env.POSTGRES_PRISMA_URL;
+    if (!url) {
+      throw new Error(
+        "Brak connection stringa do bazy. Sprawdź /api/health — zmienna DATABASE_URL nie jest ustawiona."
+      );
     }
-    _sql = neon(process.env.DATABASE_URL);
+    _sql = neon(url);
   }
   return _sql(strings, ...values) as Promise<Record<string, any>[]>;
 }
