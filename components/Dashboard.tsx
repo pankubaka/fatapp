@@ -135,6 +135,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"tanita" | "obwody">("tanita");
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const latest = entries[entries.length - 1] ?? null;
   const previous = entries[entries.length - 2] ?? null;
@@ -158,22 +159,50 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
     if (res.ok) setEntries(await res.json());
   }
 
+  function blankForm() {
+    return { measured_on: new Date().toISOString().slice(0, 10) };
+  }
+
+  function startEdit(e: Entry) {
+    const next: Record<string, string> = { measured_on: e.measured_on };
+    for (const f of [...TANITA_FIELDS, ...BODY_FIELDS]) {
+      const v = e[f.key as keyof Entry];
+      next[f.key] = v === null || v === undefined ? "" : String(v);
+    }
+    next.notes = e.notes ?? "";
+    setForm(next);
+    setEditingId(e.id);
+    setFormOpen(true);
+    setError(null);
+    document.getElementById("formularz")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setForm(blankForm());
+    setError(null);
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
-    const res = await fetch("/api/entries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify(form),
-    });
+    const res = await fetch(
+      editingId ? `/api/entries/${editingId}` : "/api/entries",
+      {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify(form),
+      }
+    );
     setSaving(false);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       setError(body.error ?? "Nie udało się zapisać pomiaru");
       return;
     }
-    setForm({ measured_on: new Date().toISOString().slice(0, 10) });
+    setEditingId(null);
+    setForm(blankForm());
     await refresh();
   }
 
@@ -188,6 +217,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
       const body = await res.json().catch(() => ({}));
       setError(body.error ?? "Nie udało się usunąć pomiaru");
     }
+    if (editingId === id) cancelEdit();
     await refresh();
   }
 
@@ -305,12 +335,28 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
       </section>
 
       {/* Formularz */}
-      <section className="bg-panel border border-edge rounded-xl p-4 mb-6">
+      <section
+        id="formularz"
+        className={`bg-panel border rounded-xl p-4 mb-6 scroll-mt-4 ${
+          editingId ? "border-pulse/60" : "border-edge"
+        }`}
+      >
         <button
           onClick={() => setFormOpen(!formOpen)}
           className="w-full flex items-center justify-between font-display text-sm"
         >
-          <span>Nowy pomiar</span>
+          <span>
+            {editingId ? (
+              <>
+                Edycja pomiaru
+                <span className="text-fog font-body text-xs ml-2">
+                  {form.measured_on ? fmtDate(form.measured_on) : ""}
+                </span>
+              </>
+            ) : (
+              "Nowy pomiar"
+            )}
+          </span>
           <span className="text-fog">{formOpen ? "−" : "+"}</span>
         </button>
         {formOpen && (
@@ -383,13 +429,27 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
             </label>
 
             {error && <p className="text-fat text-sm mt-3">{error}</p>}
-            <button
-              onClick={save}
-              disabled={saving || !form.weight}
-              className="mt-4 bg-pulse text-ink font-display font-medium rounded-lg px-6 py-2 disabled:opacity-40"
-            >
-              {saving ? "Zapisuję…" : "Zapisz pomiar"}
-            </button>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                onClick={save}
+                disabled={saving || !form.weight}
+                className="bg-pulse text-ink font-display font-medium rounded-lg px-6 py-2 disabled:opacity-40"
+              >
+                {saving
+                  ? "Zapisuję…"
+                  : editingId
+                  ? "Zapisz zmiany"
+                  : "Zapisz pomiar"}
+              </button>
+              {editingId && (
+                <button
+                  onClick={cancelEdit}
+                  className="text-fog hover:text-paper text-sm"
+                >
+                  Anuluj
+                </button>
+              )}
+            </div>
             {!form.weight && (
               <p className="text-fog text-xs mt-2">
                 Waga jest wymagana — pozostałe pola uzupełnij tym, co masz.
@@ -423,7 +483,12 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
               </thead>
               <tbody>
                 {[...entries].reverse().map((e) => (
-                  <tr key={e.id} className="border-t border-edge">
+                  <tr
+                    key={e.id}
+                    className={`border-t border-edge ${
+                      editingId === e.id ? "bg-pulse/10" : ""
+                    }`}
+                  >
                     <td className="px-3 py-2 font-display">{fmtDate(e.measured_on)}</td>
                     <td className="px-3 py-2">{fmt(e.weight)}</td>
                     <td className="px-3 py-2">{fmt(e.body_fat_pct)}</td>
@@ -434,6 +499,13 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
                     <td className="px-3 py-2">{fmt(e.thigh)}</td>
                     <td className="px-3 py-2">{fmt(e.arm)}</td>
                     <td className="px-3 py-2 text-right">
+                      <button
+                        onClick={() => startEdit(e)}
+                        className="text-fog hover:text-pulse text-xs mr-3"
+                        aria-label={`Edytuj pomiar z ${fmtDate(e.measured_on)}`}
+                      >
+                        edytuj
+                      </button>
                       <button
                         onClick={() => remove(e.id)}
                         className="text-fog hover:text-fat text-xs"
