@@ -22,22 +22,45 @@ type MetricKey =
   | "visceral_fat"
   | "bmr"
   | "metabolic_age"
-  | "bmi";
+  | "bmi"
+  | "waist"
+  | "abdomen"
+  | "hips"
+  | "thigh"
+  | "arm"
+  | "whr";
 
-const METRICS: { key: MetricKey; label: string; unit: string; color: string; goodDown?: boolean }[] = [
-  { key: "weight", label: "Waga", unit: "kg", color: "#5FA8F5" },
-  { key: "body_fat_pct", label: "Tkanka tłuszczowa", unit: "%", color: "#F0A44B", goodDown: true },
-  { key: "muscle_mass", label: "Masa mięśniowa", unit: "kg", color: "#37D4B5" },
-  { key: "fat_mass", label: "Masa tłuszczu", unit: "kg", color: "#F0A44B", goodDown: true },
-  { key: "tbw_pct", label: "Woda", unit: "%", color: "#5FA8F5" },
-  { key: "bone_mass", label: "Masa kostna", unit: "kg", color: "#C9D4E0" },
-  { key: "visceral_fat", label: "Tłuszcz trzewny", unit: "", color: "#F0A44B", goodDown: true },
-  { key: "bmr", label: "BMR", unit: "kcal", color: "#37D4B5" },
-  { key: "metabolic_age", label: "Wiek metaboliczny", unit: "lat", color: "#C9D4E0", goodDown: true },
-  { key: "bmi", label: "BMI", unit: "", color: "#C9D4E0" },
+type Metric = {
+  key: MetricKey;
+  label: string;
+  unit: string;
+  color: string;
+  goodDown?: boolean;
+  group: "tanita" | "obwody";
+};
+
+const METRICS: Metric[] = [
+  { key: "weight", label: "Waga", unit: "kg", color: "#5FA8F5", group: "tanita" },
+  { key: "body_fat_pct", label: "Tkanka tłuszczowa", unit: "%", color: "#F0A44B", goodDown: true, group: "tanita" },
+  { key: "muscle_mass", label: "Masa mięśniowa", unit: "kg", color: "#37D4B5", group: "tanita" },
+  { key: "fat_mass", label: "Masa tłuszczu", unit: "kg", color: "#F0A44B", goodDown: true, group: "tanita" },
+  { key: "tbw_pct", label: "Woda", unit: "%", color: "#5FA8F5", group: "tanita" },
+  { key: "bone_mass", label: "Masa kostna", unit: "kg", color: "#C9D4E0", group: "tanita" },
+  { key: "visceral_fat", label: "Tłuszcz trzewny", unit: "", color: "#F0A44B", goodDown: true, group: "tanita" },
+  { key: "bmr", label: "BMR", unit: "kcal", color: "#37D4B5", group: "tanita" },
+  { key: "metabolic_age", label: "Wiek metaboliczny", unit: "lat", color: "#C9D4E0", goodDown: true, group: "tanita" },
+  { key: "bmi", label: "BMI", unit: "", color: "#C9D4E0", group: "tanita" },
+  { key: "waist", label: "Talia", unit: "cm", color: "#F0A44B", goodDown: true, group: "obwody" },
+  { key: "abdomen", label: "Brzuch", unit: "cm", color: "#F0A44B", goodDown: true, group: "obwody" },
+  { key: "hips", label: "Biodra", unit: "cm", color: "#5FA8F5", group: "obwody" },
+  { key: "thigh", label: "Udo", unit: "cm", color: "#37D4B5", group: "obwody" },
+  { key: "arm", label: "Ramię", unit: "cm", color: "#37D4B5", group: "obwody" },
+  { key: "whr", label: "Talia / biodra", unit: "", color: "#F0A44B", goodDown: true, group: "obwody" },
 ];
 
-const FORM_FIELDS: { key: string; label: string; step: string; required?: boolean }[] = [
+type Field = { key: string; label: string; step: string; required?: boolean };
+
+const TANITA_FIELDS: Field[] = [
   { key: "weight", label: "Waga (kg)", step: "0.1", required: true },
   { key: "body_fat_pct", label: "Tkanka tłuszczowa (%)", step: "0.1" },
   { key: "fat_mass", label: "Masa tłuszczu (kg)", step: "0.1" },
@@ -51,6 +74,14 @@ const FORM_FIELDS: { key: string; label: string; step: string; required?: boolea
   { key: "physique_rating", label: "Ocena budowy (1–9)", step: "1" },
 ];
 
+const BODY_FIELDS: Field[] = [
+  { key: "waist", label: "Talia (cm)", step: "0.5" },
+  { key: "abdomen", label: "Brzuch (cm)", step: "0.5" },
+  { key: "hips", label: "Biodra (cm)", step: "0.5" },
+  { key: "thigh", label: "Udo (cm)", step: "0.5" },
+  { key: "arm", label: "Ramię (cm)", step: "0.5" },
+];
+
 function fmt(v: number | null | undefined, digits = 1) {
   if (v === null || v === undefined) return "—";
   return v.toLocaleString("pl-PL", { maximumFractionDigits: digits });
@@ -61,14 +92,35 @@ function fmtDate(iso: string) {
   return `${d}.${m}.${y}`;
 }
 
-function Delta({ curr, prev, goodDown }: { curr: number | null; prev: number | null; goodDown?: boolean }) {
+/** Wskaźnik talia/biodra — liczony, nie zapisywany w bazie. */
+function whr(e: Entry): number | null {
+  if (!e.waist || !e.hips) return null;
+  return Math.round((e.waist / e.hips) * 100) / 100;
+}
+
+function valueOf(e: Entry, key: MetricKey): number | null {
+  if (key === "whr") return whr(e);
+  return e[key as keyof Entry] as number | null;
+}
+
+function Delta({
+  curr,
+  prev,
+  goodDown,
+  digits = 1,
+}: {
+  curr: number | null;
+  prev: number | null;
+  goodDown?: boolean;
+  digits?: number;
+}) {
   if (curr === null || prev === null) return null;
   const diff = curr - prev;
   if (Math.abs(diff) < 0.05) return <span className="text-fog text-xs">bez zmian</span>;
   const improving = goodDown ? diff < 0 : diff > 0;
   return (
     <span className={`text-xs font-display ${improving ? "text-pulse" : "text-fat"}`}>
-      {diff > 0 ? "▲" : "▼"} {fmt(Math.abs(diff))}
+      {diff > 0 ? "▲" : "▼"} {fmt(Math.abs(diff), digits)}
     </span>
   );
 }
@@ -82,6 +134,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
   const [formOpen, setFormOpen] = useState(initialEntries.length === 0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"tanita" | "obwody">("tanita");
 
   const latest = entries[entries.length - 1] ?? null;
   const previous = entries[entries.length - 2] ?? null;
@@ -90,10 +143,15 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
   const chartData = useMemo(
     () =>
       entries
-        .filter((e) => e[metric] !== null && e[metric] !== undefined)
-        .map((e) => ({ date: fmtDate(e.measured_on), value: e[metric] as number })),
+        .map((e) => ({ date: fmtDate(e.measured_on), value: valueOf(e, metric) }))
+        .filter((p): p is { date: string; value: number } => p.value !== null),
     [entries, metric]
   );
+
+  // Kafelki: skład ciała + talia, jeśli jest mierzona.
+  const cards: MetricKey[] = latest?.waist
+    ? ["weight", "body_fat_pct", "muscle_mass", "waist", "hips", "whr"]
+    : ["weight", "body_fat_pct", "muscle_mass"];
 
   async function refresh() {
     const res = await fetch("/api/entries", { cache: "no-store" });
@@ -106,6 +164,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
     const res = await fetch("/api/entries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      cache: "no-store",
       body: JSON.stringify(form),
     });
     setSaving(false);
@@ -132,11 +191,13 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
     await refresh();
   }
 
+  const fields = tab === "tanita" ? TANITA_FIELDS : BODY_FIELDS;
+
   return (
     <main className="max-w-3xl mx-auto p-4 sm:p-6 pb-16">
       <header className="mb-6">
         <p className="font-display text-[11px] tracking-[0.3em] uppercase text-fog">
-          Dziennik pomiarów · Tanita
+          Dziennik pomiarów
         </p>
         <h1 className="font-display text-3xl mt-1">Skład ciała</h1>
       </header>
@@ -144,19 +205,21 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
       {/* Aktualny stan */}
       {latest && (
         <section className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
-          {(["weight", "body_fat_pct", "muscle_mass"] as MetricKey[]).map((k) => {
+          {cards.map((k) => {
             const m = METRICS.find((x) => x.key === k)!;
+            const digits = k === "whr" ? 2 : 1;
             return (
               <div key={k} className="bg-panel border border-edge rounded-xl p-3 sm:p-4">
                 <p className="text-fog text-[11px] uppercase tracking-wider">{m.label}</p>
                 <p className="font-display text-xl sm:text-2xl mt-1" style={{ color: m.color }}>
-                  {fmt(latest[k] as number | null)}
-                  <span className="text-xs text-fog ml-1">{m.unit}</span>
+                  {fmt(valueOf(latest, k), digits)}
+                  {m.unit && <span className="text-xs text-fog ml-1">{m.unit}</span>}
                 </p>
                 <Delta
-                  curr={latest[k] as number | null}
-                  prev={previous ? (previous[k] as number | null) : null}
+                  curr={valueOf(latest, k)}
+                  prev={previous ? valueOf(previous, k) : null}
                   goodDown={m.goodDown}
+                  digits={digits}
                 />
               </div>
             );
@@ -170,19 +233,26 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
 
       {/* Wykres */}
       <section className="bg-panel border border-edge rounded-xl p-4 mb-6">
-        <div className="flex flex-wrap gap-1.5 mb-4">
-          {METRICS.map((m) => (
-            <button
-              key={m.key}
-              onClick={() => setMetric(m.key)}
-              className={`text-xs font-display rounded-full px-3 py-1 border transition-colors ${
-                metric === m.key
-                  ? "border-pulse text-pulse"
-                  : "border-edge text-fog hover:text-paper"
-              }`}
-            >
-              {m.label}
-            </button>
+        <div className="space-y-2 mb-4">
+          {(["tanita", "obwody"] as const).map((g) => (
+            <div key={g} className="flex flex-wrap gap-1.5 items-center">
+              <span className="text-[10px] uppercase tracking-wider text-fog w-full sm:w-auto sm:mr-1">
+                {g === "tanita" ? "Analizator" : "Obwody"}
+              </span>
+              {METRICS.filter((m) => m.group === g).map((m) => (
+                <button
+                  key={m.key}
+                  onClick={() => setMetric(m.key)}
+                  className={`text-xs font-display rounded-full px-3 py-1 border transition-colors ${
+                    metric === m.key
+                      ? "border-pulse text-pulse"
+                      : "border-edge text-fog hover:text-paper"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
         {chartData.length >= 2 ? (
@@ -212,7 +282,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
                   }}
                   labelStyle={{ color: "#8A96A3" }}
                   formatter={(v: number) => [
-                    `${fmt(v)} ${activeMetric.unit}`,
+                    `${fmt(v, metric === "whr" ? 2 : 1)} ${activeMetric.unit}`,
                     activeMetric.label,
                   ]}
                 />
@@ -229,7 +299,7 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
           </div>
         ) : (
           <p className="text-fog text-sm py-10 text-center">
-            Dodaj co najmniej dwa pomiary, żeby zobaczyć trend.
+            Za mało danych dla tej metryki — potrzebne co najmniej dwa pomiary.
           </p>
         )}
       </section>
@@ -245,17 +315,39 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
         </button>
         {formOpen && (
           <div className="mt-4">
+            <label className="text-xs text-fog block mb-4 max-w-[200px]">
+              Data pomiaru
+              <input
+                type="date"
+                className="mt-1"
+                value={form.measured_on ?? ""}
+                onChange={(e) => setForm({ ...form, measured_on: e.target.value })}
+              />
+            </label>
+
+            <div className="flex gap-1.5 mb-4 border-b border-edge">
+              {(
+                [
+                  ["tanita", "Analizator"],
+                  ["obwody", "Obwody ciała"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setTab(k)}
+                  className={`text-sm font-display px-3 py-2 -mb-px border-b-2 transition-colors ${
+                    tab === k
+                      ? "border-pulse text-pulse"
+                      : "border-transparent text-fog hover:text-paper"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <label className="text-xs text-fog col-span-2 sm:col-span-1">
-                Data pomiaru
-                <input
-                  type="date"
-                  className="mt-1"
-                  value={form.measured_on ?? ""}
-                  onChange={(e) => setForm({ ...form, measured_on: e.target.value })}
-                />
-              </label>
-              {FORM_FIELDS.map((f) => (
+              {fields.map((f) => (
                 <label key={f.key} className="text-xs text-fog">
                   {f.label}
                   {f.required && <span className="text-pulse"> *</span>}
@@ -269,17 +361,27 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
                   />
                 </label>
               ))}
-              <label className="text-xs text-fog col-span-2 sm:col-span-3">
-                Notatki
-                <textarea
-                  rows={2}
-                  className="mt-1"
-                  value={form.notes ?? ""}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  placeholder="np. pomiar rano, na czczo"
-                />
-              </label>
             </div>
+
+            {tab === "obwody" && (
+              <p className="text-fog text-xs mt-3 leading-relaxed">
+                Mierz zawsze w tym samym miejscu i o tej samej porze — talię w najwęższym
+                punkcie, brzuch na wysokości pępka, biodra w najszerszym miejscu. Taśma
+                przylega, ale nie wciska się w skórę.
+              </p>
+            )}
+
+            <label className="text-xs text-fog block mt-3">
+              Notatki
+              <textarea
+                rows={2}
+                className="mt-1"
+                value={form.notes ?? ""}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder="np. pomiar rano, na czczo"
+              />
+            </label>
+
             {error && <p className="text-fat text-sm mt-3">{error}</p>}
             <button
               onClick={save}
@@ -288,6 +390,11 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
             >
               {saving ? "Zapisuję…" : "Zapisz pomiar"}
             </button>
+            {!form.weight && (
+              <p className="text-fog text-xs mt-2">
+                Waga jest wymagana — pozostałe pola uzupełnij tym, co masz.
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -306,10 +413,11 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
                   <th className="px-3 py-2 font-normal">Waga</th>
                   <th className="px-3 py-2 font-normal">Tłuszcz %</th>
                   <th className="px-3 py-2 font-normal">Mięśnie</th>
-                  <th className="px-3 py-2 font-normal">Woda %</th>
-                  <th className="px-3 py-2 font-normal">Trzewny</th>
-                  <th className="px-3 py-2 font-normal">BMR</th>
-                  <th className="px-3 py-2 font-normal">Wiek met.</th>
+                  <th className="px-3 py-2 font-normal">Talia</th>
+                  <th className="px-3 py-2 font-normal">Brzuch</th>
+                  <th className="px-3 py-2 font-normal">Biodra</th>
+                  <th className="px-3 py-2 font-normal">Udo</th>
+                  <th className="px-3 py-2 font-normal">Ramię</th>
                   <th className="px-3 py-2 font-normal"></th>
                 </tr>
               </thead>
@@ -320,10 +428,11 @@ export default function Dashboard({ initialEntries }: { initialEntries: Entry[] 
                     <td className="px-3 py-2">{fmt(e.weight)}</td>
                     <td className="px-3 py-2">{fmt(e.body_fat_pct)}</td>
                     <td className="px-3 py-2">{fmt(e.muscle_mass)}</td>
-                    <td className="px-3 py-2">{fmt(e.tbw_pct)}</td>
-                    <td className="px-3 py-2">{fmt(e.visceral_fat)}</td>
-                    <td className="px-3 py-2">{fmt(e.bmr, 0)}</td>
-                    <td className="px-3 py-2">{fmt(e.metabolic_age, 0)}</td>
+                    <td className="px-3 py-2">{fmt(e.waist)}</td>
+                    <td className="px-3 py-2">{fmt(e.abdomen)}</td>
+                    <td className="px-3 py-2">{fmt(e.hips)}</td>
+                    <td className="px-3 py-2">{fmt(e.thigh)}</td>
+                    <td className="px-3 py-2">{fmt(e.arm)}</td>
                     <td className="px-3 py-2 text-right">
                       <button
                         onClick={() => remove(e.id)}

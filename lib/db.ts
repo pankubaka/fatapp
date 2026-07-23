@@ -40,10 +40,25 @@ export function ensureSchema() {
         metabolic_age INTEGER,
         bmi NUMERIC(4,1),
         physique_rating INTEGER,
+        waist NUMERIC(5,1),
+        abdomen NUMERIC(5,1),
+        hips NUMERIC(5,1),
+        thigh NUMERIC(5,1),
+        arm NUMERIC(5,1),
         notes TEXT,
         created_at TIMESTAMPTZ DEFAULT now()
       )
-    `;
+    `.then(() =>
+      // Kolumny dodane po pierwszym wdrożeniu — bezpieczne dla istniejących baz.
+      sql`
+        ALTER TABLE entries
+          ADD COLUMN IF NOT EXISTS waist   NUMERIC(5,1),
+          ADD COLUMN IF NOT EXISTS abdomen NUMERIC(5,1),
+          ADD COLUMN IF NOT EXISTS hips    NUMERIC(5,1),
+          ADD COLUMN IF NOT EXISTS thigh   NUMERIC(5,1),
+          ADD COLUMN IF NOT EXISTS arm     NUMERIC(5,1)
+      `
+    );
   }
   return ready;
 }
@@ -62,6 +77,11 @@ export type Entry = {
   metabolic_age: number | null;
   bmi: number | null;
   physique_rating: number | null;
+  waist: number | null;
+  abdomen: number | null;
+  hips: number | null;
+  thigh: number | null;
+  arm: number | null;
   notes: string | null;
 };
 
@@ -91,6 +111,11 @@ export async function getEntries(): Promise<Entry[]> {
     metabolic_age: num(r.metabolic_age),
     bmi: num(r.bmi),
     physique_rating: num(r.physique_rating),
+    waist: num(r.waist),
+    abdomen: num(r.abdomen),
+    hips: num(r.hips),
+    thigh: num(r.thigh),
+    arm: num(r.arm),
     notes: r.notes ?? null,
   }));
 }

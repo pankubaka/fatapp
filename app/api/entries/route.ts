@@ -15,6 +15,11 @@ const NUMERIC_FIELDS = [
   "metabolic_age",
   "bmi",
   "physique_rating",
+  "waist",
+  "abdomen",
+  "hips",
+  "thigh",
+  "arm",
 ] as const;
 
 function parseBody(body: Record<string, unknown>) {
@@ -53,11 +58,13 @@ export async function POST(req: NextRequest) {
     const rows = await sql`
     INSERT INTO entries (
       measured_on, weight, body_fat_pct, fat_mass, muscle_mass, tbw_pct,
-      bone_mass, visceral_fat, bmr, metabolic_age, bmi, physique_rating, notes
+      bone_mass, visceral_fat, bmr, metabolic_age, bmi, physique_rating,
+      waist, abdomen, hips, thigh, arm, notes
     ) VALUES (
       ${d.measured_on}, ${d.weight}, ${d.body_fat_pct}, ${d.fat_mass},
       ${d.muscle_mass}, ${d.tbw_pct}, ${d.bone_mass}, ${d.visceral_fat},
-      ${d.bmr}, ${d.metabolic_age}, ${d.bmi}, ${d.physique_rating}, ${d.notes}
+      ${d.bmr}, ${d.metabolic_age}, ${d.bmi}, ${d.physique_rating},
+      ${d.waist}, ${d.abdomen}, ${d.hips}, ${d.thigh}, ${d.arm}, ${d.notes}
     ) RETURNING id
   `;
     return NextResponse.json({ ok: true, id: rows[0].id });

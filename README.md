@@ -4,6 +4,9 @@ Prosta aplikacja do zapisywania i śledzenia pomiarów z analizatora składu cia
 waga, % tkanki tłuszczowej, masa tłuszczu, masa mięśniowa, % wody, masa kostna,
 tłuszcz trzewny, BMR, wiek metaboliczny, BMI, ocena budowy + notatki.
 
+Dodatkowo obwody ciała mierzone taśmą: talia, brzuch, biodra, udo, ramię —
+wraz z automatycznie liczonym wskaźnikiem talia/biodra (WHR).
+
 - Next.js + Tailwind + Recharts
 - Baza: Neon Postgres (darmowy tier) — dane wspólne dla telefonu i komputera
 - Dostęp chroniony PIN-em (zmienna `APP_PIN`)
@@ -23,7 +26,7 @@ tłuszcz trzewny, BMR, wiek metaboliczny, BMI, ocena budowy + notatki.
    (Jeśli zmienna nazywa się inaczej, np. `POSTGRES_URL`, skopiuj jej wartość
    i dodaj ręcznie jako `DATABASE_URL` w Settings → Environment Variables.)
 
-4. **Ustaw PIN** — w **Settings → Environment Variables** dodaj:
+4. **Ustaw zmienne** — w **Settings → Environment Variables** dodaj:
    - `APP_PIN` = twój PIN (np. `724913`)
 
 5. **Deploy** — zakładka Deployments → Redeploy (albo pierwszy Deploy).
@@ -42,6 +45,8 @@ npm run dev
 
 ## Uwagi
 
+- Obwody mierz zawsze w tym samym miejscu i o tej samej porze dnia — inaczej
+  wykres pokaże szum zamiast trendu.
 - Wszystkie pola poza wagą i datą są opcjonalne — wpisujesz to, co masz na wydruku.
 - Przecinek w liczbach jest akceptowany (np. `15,3`).
 - Usunięcie pomiaru jest nieodwracalne (przycisk „usuń" w historii).
